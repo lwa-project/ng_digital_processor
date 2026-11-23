@@ -151,7 +151,7 @@ The frame\_count\_word encodes server identification and format information, as 
 Each packet contains N frequency channels and 4 polarization products for one baseline:
 
 \begin{verbatim}
-    [N chans][2 pol_i (X,Y)][2 pol_j (X,Y)][8 bytes complex] = 1056 bytes
+    [N chans][2 pol_i (X,Y)][2 pol_j (X,Y)][8 bytes complex] = 32*N bytes
 \end{verbatim}
 
 Polarizations are ordered X then Y, giving combined order: XiXj, XiYj, YiXj, YiYj, where `j' elements represent the conjugated stand.
@@ -164,12 +164,18 @@ The COR output channels have a factor of four decimation relative to the input F
 
 \subsection{Data Rate}
 
-For 33-channel subbands with all baselines:
+With the default captured band (Section~\ref{sec:captured-band}) each pipeline produces 56 decimated channels (224 F-engine channels / 4), so N = 56 and each packet is 1792 bytes.  For all baselines from one pipeline:
 \begin{verbatim}
-    1056 bytes * 256*257/2 baselines / COR_NAVG seconds
-    = 34.7 MB / COR_NAVG
-    = 3.47 MB/s @ COR_NAVG = 10 seconds (1000 subslots)
+    1792 bytes * 256*257/2 baselines / COR_NAVG seconds
+    = 58.9 MB / COR_NAVG
+    = 11.8 MB/s @ COR_NAVG = 5 seconds (500 subslots)
 \end{verbatim}
+
+For all 16 pipelines this is $\sim$189~MB/s at COR\_NAVG = 5 seconds.
+
+\begin{siteNote}
+At LWA-NA each pipeline produces 384 decimated channels, sent as two 192-channel packets (6144 bytes each) per baseline.  This gives 80.8~MB/s per pipeline and 162~MB/s for both pipelines at COR\_NAVG = 5 seconds.
+\end{siteNote}
 
 \section{TBX Format Overview}
 
@@ -286,7 +292,7 @@ Table~\ref{tab:output-summary} provides an overview of all NDP output modes.
         \midrule
         DRX & Bit 6 = 0 & 4128 bytes & 100\% & 78.4 MB/s/beam \\
         DRX8 & Bit 6 = 1 & 8224 bytes & 100\% & 156.8 MB/s/beam \\
-        COR & \hex{02} (bits 24--31) & Variable & 100\% & 3.5 MB/s @ 10s \\
+        COR & \hex{02} (bits 24--31) & Variable & 100\% & $\sim$189 MB/s @ 5s \\
         TBS & \hex{08} (bits 24--31) & Variable & 100\% & $\sim$98 MB/s \\
         TBT & \hex{08} (bits 24--31) & Variable & $<$100\% & $\leq$100 MB/s when sent to the data recorder \\
         \bottomrule
@@ -379,14 +385,14 @@ The source index for packet reassembly is computed as:
 
 \subsubsection{Data Rate}
 
-Each ZCU102 board outputs channelized data for 32 inputs (16 stands $\times$ 2 polarizations):
+Each ZCU102 board outputs channelized data for 32 inputs (16 stands $\times$ 2 polarizations) over the captured band (Section~\ref{sec:captured-band}).  With the default configuration each packet carries 112 channels for 32 inputs (nchan = 112, npol = 32, 3584 bytes of payload), and each pipeline receives two packets per board per spectrum.
 
 \begin{verbatim}
-    32 inputs * 4096 channels * 1 byte/sample * 23.926 kHz = ~3.1 GB/s per board
+    32 inputs * 3584 channels * 1 byte/sample * 23.926 kHz = ~2.74 GB/s per board
 \end{verbatim}
 
-Total F-engine output (16 boards): $\sim$50~GB/s aggregate
+This is $\sim$22~Gbps on each board's 40~Gbps link.  Total F-engine output (16 boards): $\sim$44~GB/s aggregate.
 
 \begin{siteNote}
-The SNAP2 board at LWA-NA use the same packet header but include 64 inputs per packet instead of the ZCU102's 32 inputs.
+The SNAP2 board at LWA-NA use the same packet header but include 64 inputs and 96 channels per packet (6144 bytes) instead of the ZCU102's 32 inputs and 112 channels.  The SNAP2 output covers the narrower LWA-NA captured band (Section~\ref{sec:captured-band}).
 \end{siteNote}

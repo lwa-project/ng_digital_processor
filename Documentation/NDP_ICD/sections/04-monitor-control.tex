@@ -513,6 +513,10 @@ The \cmd{DRX} command configures a frequency tuning for a beam (Table~\ref{tab:c
 
 Python struct format: \texttt{'>BBdBhBB'} (15 bytes total)
 
+\begin{calloutBox}{Implementation Note}{blue}
+The T-engines pad the beamformed data out to the full 0--98~MHz band, so a tuning can be placed anywhere in that range and will always produce DRX output.  Only the part of the tuning that falls inside the captured band (Section~\ref{sec:captured-band}) contains valid data.  A tuning that is partly or entirely outside the captured band will produce output that is partly or entirely invalid.
+\end{calloutBox}
+
 \begin{table}[htbp]
     \centering
     \caption{DRX Filter Codes}
@@ -576,7 +580,7 @@ The \cmd{TBS} command configures the triggered buffer spectra mode (Table~\ref{t
 Python struct format: \texttt{'>dB'} (9 bytes total)
 
 \begin{calloutBox}{Implementation Note}{blue}
-TBS configuration commands are sent to all X-engine pipelines but a pipeline will only output data if it handles the entire frequency range requested.  Because of this any TBS requests that falls on a X-engine server/pipeline boundary will be accepted but not produce data.
+TBS configuration commands are sent to all X-engine pipelines but a pipeline will only output data if it handles the entire frequency range requested.  Because of this any TBS requests that falls on a X-engine server/pipeline boundary will be accepted but not produce data.  This also applies to requests outside the captured band (Section~\ref{sec:captured-band}).  With the default configuration the pipeline boundaries fall every 224 channels starting at channel 192.
 \end{calloutBox}
 
 \begin{table}[htbp]

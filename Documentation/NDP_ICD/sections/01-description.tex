@@ -5,7 +5,9 @@
 
 \section{Purpose}
 
-This document describes the interface control for the Next-Generation Digital Processor (NDP) subsystem of the Long Wavelength Array at the New Mexico site (LWA-NA). The NDP is responsible for digitizing, channelizing, and processing the analog signals from the Front End Electronics (FEE) via the Analog Signal Processor (ASP), producing beamformed and correlated data products.
+This document describes the interface control for the Next-Generation Digital Processor (NDP) subsystem of the Long Wavelength Array.  The NDP is responsible for digitizing, channelizing, and processing the analog signals from the Front End Electronics (FEE) via the Analog Signal Processor (ASP), producing beamformed and correlated data products.
+
+This document describes NDP as built with ZCU102 F-engine boards, which is the configuration used at LWA1 and LWA-SV and for all future LWA stations.  LWA-NA is the only station that uses SNAP2 F-engine boards.  Where LWA-NA differs, the difference is given in a Site-Specific Configuration box.
 
 \section{Scope}
 
@@ -120,6 +122,32 @@ Table~\ref{tab:system-capacity} summarizes the overall system capacity.
         \bottomrule
     \end{tabular}
 \end{table}
+
+\subsection{Captured Band}
+\label{sec:captured-band}
+
+Only a subset of the 4096 F-engine channels is sent to the X-engines.  This captured band sets the frequencies that can be used for DRX tunings, TBS, TBT, and COR.  Table~\ref{tab:captured-band} gives the default captured band, which is set by the \texttt{drx} entries in the site configuration file (Section~\ref{sec:config-drx}).
+
+\begin{table}[htbp]
+    \centering
+    \caption{Default Captured Band}
+    \label{tab:captured-band}
+    \begin{tabular}{ll}
+        \toprule
+        \textbf{Parameter} & \textbf{Value} \\
+        \midrule
+        Channels per pipeline & 224 (5.359375~MHz) \\
+        Total channels & 3584 (16 pipelines) \\
+        Total bandwidth & 85.75~MHz \\
+        Channel range & 192--3775 \\
+        Frequency range & 4.59375--90.34375~MHz \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{siteNote}
+The SNAP2-based LWA-NA captures 3072 channels (73.5~MHz) as two pipelines of 1536 channels (36.75~MHz) each, covering channels 640--3711 (15.3125--88.8125~MHz).  The SNAP2 cannot support the wider ZCU102 band: each SNAP2 carries 64 inputs, twice as many as a ZCU102, and 73.5~MHz for 64 inputs already uses most of its 40~Gbps link.
+\end{siteNote}
 
 \section{Observing Modes}
 
