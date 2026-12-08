@@ -143,6 +143,7 @@ def delay(hostname, delay_style):
     delay FIFOs on the FPGA.  Valid "delay_style"s are:
      * get   - Return the current delay FIFO values in samples
      * set=N - Set the FIFO delays to N for all inputs on the board
+     * inc=N - Increment the FIFO delays by +N for all inputs on the board
     """
     
     lock_file = get_lockfile(hostname)
@@ -159,7 +160,8 @@ def delay(hostname, delay_style):
         if delay_style == 'get':
             ret['delays'] = [f.delay.get_delay(i) for i in range(ninput)]
             
-        elif delay_style.startswith('set='):
+        elif delay_style.startswith('set=') or delay_style.startswith('inc='):
+            increment = (delay_style.find('inc=') != -1)
             raw = delay_style.split('=')[-1]
             try:
                 dly = int(raw, 10)
@@ -168,8 +170,12 @@ def delay(hostname, delay_style):
             except ValueError:
                 raise RuntimeError(f"Invalid delay value for setter '{raw}'")
                 
-            [f.delay.set_delay(i, dly) for i in range(ninput)]
-            ret['delays'] = [f.delay.get_delay(i) for i in range(ninput)]
+            dlys [dly for i in range(ninput)]
+            if increment:
+                for i in range(ninput):
+                    dlys[i] += f.delay.get_delay(i)
+            [f.delay.set_delay(i, d) for i,d in enumerate(delays)]
+            ret['delays'] = dlys
             
         else:
             raise RuntimeError(f"Invalid delay mode '{delay_style}'")
@@ -250,7 +256,7 @@ def check(hostname, check_style):
             ret['mean'] = rmss.mean()
             ret['max'] = rmss.max()
             ret['std'] = rmss.std()
-
+            
         elif check_style == 'histogram':
             # This needs some explination:  look for ADC inputs whose histograms
             # have holes, which is the signature of lost ADC lane alignment
@@ -286,7 +292,7 @@ def check(hostname, check_style):
                     ret['unknown'].append(i)
                 else:
                     ret['bad'].append(i)
-            
+                    
             ret['nstream'] = f.input.n_streams
             ret['nbad'] = len(ret['bad'])
             ret['nunknown'] = len(ret['unknown'])
