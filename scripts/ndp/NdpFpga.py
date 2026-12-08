@@ -28,9 +28,17 @@ SCRIPTS_PATH = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOCK_TIMEOUT = 30  # seconds
 
 def get_lockfile(hostname):
+    """
+    Get the filename of the host-specific lock file.
+    """
+    
     return f"/dev/shm/{hostname}_access.lock"
     
 def _get_control_obj(hostname):
+    """
+    Return an FPGA control instance from the `lwa_f` library.
+    """
+    
     if hostname.startswith('zcu') and ZCU102_SUPPORT:
         return zcu102_fengine.ZCU102Fengine(hostname)
     elif hostname.startswith('snap') and SNAP2_SUPPORT:
@@ -39,6 +47,10 @@ def _get_control_obj(hostname):
         raise RuntimeError(f"Cannot determine FPGA board type from hostname '{hostname}'")
 
 def program(hostname, filename):
+    """
+    Given a hostname and a .fpg file, program the FPGA.
+    """
+    
     lock_file = get_lockfile(hostname)
     access_lock = FileLock(lock_file, timeout=LOCK_TIMEOUT)
     
@@ -47,6 +59,11 @@ def program(hostname, filename):
         f.program(filename)
 
 def configure(hostname, filename):
+    """
+    Given a hostname and a `lwa_f`-style configuration .yaml file,
+    run `cold_start_from_config()` on the FPGA.
+    """
+    
     lock_file = get_lockfile(hostname)
     access_lock = FileLock(lock_file, timeout=LOCK_TIMEOUT)
     
@@ -57,6 +74,11 @@ def configure(hostname, filename):
             raise RuntimeError(f"Failed to configure '{hostname}'")
 
 def spectra(hostname, t_int):
+    """
+    Given a hostname and an integration time in seconds, poll the auto-
+    correlation block for spectra from all inputs.
+    """
+    
     lock_file = get_lockfile(hostname)
     access_lock = FileLock(lock_file, timeout=LOCK_TIMEOUT)
     
@@ -81,6 +103,11 @@ def spectra(hostname, t_int):
             'dtype': str(spectra.dtype)}
 
 def equalizer(hostname):
+    """
+    Given a hostname, run the `set_equalization()` function to determine
+    optimal equalizer coefficients and return the results.
+    """
+    
     lock_file = get_lockfile(hostname)
     access_lock = FileLock(lock_file, timeout=LOCK_TIMEOUT)
     
@@ -110,14 +137,55 @@ def equalizer(hostname):
             'shape': list(coeffs.shape),
             'dtype': str(coeffs.dtype)}
 
+def delay(hostname, delay_style):
+    """
+    Given a hostname and a "delay_style" argument, do something with the
+    delay FIFOs on the FPGA.  Valid "delay_style"s are:
+     * get   - Return the current delay FIFO values in samples
+     * set=N - Set the FIFO delays to N for all inputs on the board
+    """
+    
+    lock_file = get_lockfile(hostname)
+    access_lock = FileLock(lock_file, timeout=LOCK_TIMEOUT)
+    
+    ninput = 64
+    if hostname.startswith('zcu'):
+        ninput = 32
+        
+    with access_lock:
+        f = _get_control_obj(hostname)
+        
+        ret = {}
+        if delay_style == 'get':
+            ret['delays'] = [f.delay.get_delay(i) for i in range(ninput)]
+            
+        elif delay_style.startswith('set='):
+            raw = delay_style.split('=')[-1]
+            try:
+                dly = int(raw, 10)
+                if dly < 0:
+                    raise ValueError
+            except ValueError:
+                raise RuntimeError(f"Invalid delay value for setter '{raw}'")
+                
+            [f.delay.set_delay(i, dly) for i in range(ninput)]
+            ret['delays'] = [f.delay.get_delay(i) for i in range(ninput)]
+            
+        else:
+            raise RuntimeError(f"Invalid delay mode '{delay_style}'")
+            
+    return ret
+    
 def _histogram_coverage(vals, hist):
-    # Find the fraction of ADC values within +/-1 sigma of the median that
-    # are actually occupied.  The standard deviation comes from the 16th/84th
-    # percentiles so that it is not dominated by outliers.  A real analog
-    # signal, low or high power, fills every value near the median.  Misaligned
-    # ADC bits leave holes (only every 2nd/4th/64th value is used).
-    #
-    # Returns a two-element tuple of (sigma, coverage).
+    """
+    Find the fraction of ADC values within +/-1 sigma of the median that
+    are actually occupied.  The standard deviation comes from the 16th/84th
+    percentiles so that it is not dominated by outliers.  A real analog
+    signal, low or high power, fills every value near the median.  Misaligned
+    ADC bits leave holes (only every 2nd/4th/64th value is used).
+    
+    Returns a two-element tuple of (sigma, coverage).
+    """
     
     cdf = np.cumsum(hist) / hist.sum()
     med = vals[np.searchsorted(cdf, 0.50)]
@@ -128,22 +196,36 @@ def _histogram_coverage(vals, hist):
     return sig, coverage
 
 def _histogram_is_dead(hist):
-    # Is this narrow histogram a dead (no analog signal) input or is it Swiss
-    # cheese?  On a healthy system dead inputs fill a single solid block of 4
-    # to 8 ADC values, possibly offset from zero by a few counts.  Broken
-    # inputs that happen to be narrow instead have holes (e.g., only every
-    # other value) or stray values far away from the median.  Values with less
-    # than 1e-4 of the samples are ignored so that a stray outlier does not
-    # matter.
-    #
-    # Returns True if the histogram is a solid block of <= 12 values with at
-    # most one empty value inside it.
+    """
+    Is this narrow histogram a dead (no analog signal) input or is it Swiss
+    cheese?  On a healthy system dead inputs fill a single solid block of 4
+    to 8 ADC values, possibly offset from zero by a few counts.  Broken
+    inputs that happen to be narrow instead have holes (e.g., only every
+    other value) or stray values far away from the median.  Values with less
+    than 1e-4 of the samples are ignored so that a stray outlier does not
+    matter.
+    
+    Returns True if the histogram is a solid block of <= 12 values with at
+    most one empty value inside it.
+    """
     
     used = np.where(hist / hist.sum() >= 1e-4)[0]
     span = used[-1] - used[0] + 1
     return (span <= 12) and (span - len(used) <= 1)
 
 def check(hostname, check_style):
+    """
+    Given a hostname and a "check_style" run some kind of check on the board.
+    Valid "check_style"s are:
+     * temperature - Return the FPGA's temperature
+     * rms         - Return info about the bit statistics of each input
+     * histogram   - Return info about whether or not the ADCs appear to have
+                     valid output
+     * operational - Return info about if the processing appears to be health
+     * throughput  - Return the currentt output data rate over the 40G
+                     interface
+    """
+    
     lock_file = get_lockfile(hostname)
     access_lock = FileLock(lock_file, timeout=LOCK_TIMEOUT)
     
@@ -253,11 +335,11 @@ if __name__ == '__main__':
         description='Help for programming and configuring SNAP2 and ZCU102 FPGA boards'
     )
     parser.add_argument('operation', type=str,
-                        help='operation to run, one of "program", "configure", "spectra", "equalizer", or "check"')
+                        help='operation to run, one of "program", "configure", "spectra", "equalizer", "delay", or "check"')
     parser.add_argument('hostname', type=str,
                         help='hostname of the FPGA board to apply the operation to')
     parser.add_argument('oparg', type=str,
-                        help='filename to pass to the operation; e.g. firmware for "program", configuration file for "configure"')
+                        help='argument to pass to the operation; e.g. firmware filename for "program", configuration file for "configure", etc.')
     args = parser.parse_args()
     
     ret = None
@@ -270,6 +352,8 @@ if __name__ == '__main__':
             ret = spectra(args.hostname, float(args.oparg))
         elif args.operation == 'equalizer':
             ret = equalizer(args.hostname)
+        elif args.operation == 'delay':
+            ret = delay(args.hostname, args.oparg)
         elif args.operation == 'check':
             ret = check(args.hostname, args.oparg)
         else:
