@@ -143,7 +143,10 @@ def delay(hostname, delay_style):
     delay FIFOs on the FPGA.  Valid "delay_style"s are:
      * get   - Return the current delay FIFO values in samples
      * set=N - Set the FIFO delays to N for all inputs on the board
-     * inc=N - Increment the FIFO delays by +N for all inputs on the board
+     * inc=N - Increment the FIFO delays by N for all inputs on the board
+     * dec=N - decrement the FIFO delays by N for all inputs on the board
+    
+    .. note:: N must be >= 0
     """
     
     lock_file = get_lockfile(hostname)
@@ -160,8 +163,9 @@ def delay(hostname, delay_style):
         if delay_style == 'get':
             ret['delays'] = [f.delay.get_delay(i) for i in range(ninput)]
             
-        elif delay_style.startswith('set=') or delay_style.startswith('inc='):
+        elif delay_style.startswith('set=') or delay_style.startswith('inc=') or delay_style.startswith('dec='):
             increment = (delay_style.find('inc=') != -1)
+            decrement = (delay_style.find('dec=') != -1)
             raw = delay_style.split('=')[-1]
             try:
                 dly = int(raw, 10)
@@ -170,10 +174,12 @@ def delay(hostname, delay_style):
             except ValueError:
                 raise RuntimeError(f"Invalid delay value for setter '{raw}'")
                 
-            dlys [dly for i in range(ninput)]
-            if increment:
-                for i in range(ninput):
-                    dlys[i] += f.delay.get_delay(i)
+            dlys = [dly for i in range(ninput)]
+            for i in range(ninput):
+                if increment:
+                    dlys[i] = f.delay.get_delay(i) + dlys[i]
+                elif decrement:
+                    dlys[i] = max(0, f.delay.get_delay(i) - dlys[i])
             [f.delay.set_delay(i, d) for i,d in enumerate(delays)]
             ret['delays'] = dlys
             
