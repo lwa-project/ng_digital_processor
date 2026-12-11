@@ -32,6 +32,8 @@ Environment=PYTHONPATH=/home/ndp/lwa_sv/scripts:/home/ndp/bifrost8_zcu102/python
 
 Environment=PYTHONUNBUFFERED=1
 
+WorkingDirectory=/usr/local/bin
+
 ExecStart=/bin/bash -ec '\
 binding=$(python3 -c "from ndp.NdpConfig import parse_config_file; \
                        from ndp.NdpHelpers import cores_to_numa_binding; \
