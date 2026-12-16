@@ -180,7 +180,7 @@ def delay(hostname, delay_style):
                     dlys[i] = f.delay.get_delay(i) + dlys[i]
                 elif decrement:
                     dlys[i] = max(0, f.delay.get_delay(i) - dlys[i])
-            [f.delay.set_delay(i, d) for i,d in enumerate(delays)]
+            [f.delay.set_delay(i, d) for i,d in enumerate(dlys)]
             ret['delays'] = dlys
             
         else:
